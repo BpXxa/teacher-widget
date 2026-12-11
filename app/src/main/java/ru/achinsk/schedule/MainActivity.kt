@@ -60,7 +60,7 @@ class MainActivity : Activity() {
         })
 
         val savedUrl = TeacherScheduleHelper.getSchoolUrl(this)
-            .ifBlank { "https://nikasoft.ru" }
+            .ifBlank { "http://raspisanie.nikasoft.ru/95807346.html" }
 
         etUrl = EditText(this).apply {
             setText(savedUrl)
@@ -130,15 +130,16 @@ class MainActivity : Activity() {
 
         Thread {
             try {
-                val conn = URL(urlStr).openConnection() as HttpURLConnection
-                conn.connectTimeout = 8000
-                conn.readTimeout = 8000
-                conn.setRequestProperty("User-Agent", "Mozilla/5.0")
-                val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                conn.disconnect()
-
-                val cleanJson = text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1)
+                TeacherScheduleHelper.saveSettings(
+                    this,
+                    urlStr,
+                    TeacherScheduleHelper.getTeacherId(this),
+                    TeacherScheduleHelper.getTeacherName(this)
+                )
+                val cleanJson = TeacherScheduleHelper.fetchAndCacheJson(this)
+                    ?: throw Exception("Не удалось найти файл данных на странице")
                 val root = JSONObject(cleanJson)
+
                 val teachersObj = root.optJSONObject("TEACHERS") ?: JSONObject()
 
                 val list = mutableListOf<Pair<String, String>>()
