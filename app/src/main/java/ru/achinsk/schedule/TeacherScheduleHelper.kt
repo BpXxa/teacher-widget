@@ -53,17 +53,28 @@ object TeacherScheduleHelper {
     fun getSchoolUrl(context: Context): String =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("school_url", "") ?: ""
 
-    fun fetchAndCacheJson(context: Context): String? {
+        fun fetchAndCacheJson(context: Context): String? {
         val urlStr = getSchoolUrl(context)
         if (urlStr.isBlank()) return getCachedJson(context)
 
         return try {
-            val conn = URL(urlStr).openConnection() as HttpURLConnection
-            conn.connectTimeout = 8000
-            conn.readTimeout = 8000
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0")
-            val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            conn.disconnect()
+            var targetUrl = urlStr
+            var text = downloadText(targetUrl)
+
+            // Если передана .html страница, ищем внутри неё ссылку на .js файл с данными
+            if (targetUrl.endsWith(".html", ignoreCase = true) || text.trimStart().startsWith("<")) {
+                val regex = Regex("""src=["']([^"']*95807346[^"']*\.js[^"']*|[^"']*nika_data[^"']*\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
+                val match = regex.find(text)
+                if (match != null) {
+                    val src = match.groupValues[1]
+                    targetUrl = when {
+                        src.startsWith("http") -> src
+                        src.startsWith("/") -> "https://raspisanie.nikasoft.ru$src"
+                        else -> targetUrl.substringBeforeLast('/') + "/" + src
+                    }
+                    text = downloadText(targetUrl)
+                }
+            }
 
             val startIdx = text.indexOf('{')
             val endIdx = text.lastIndexOf('}')
@@ -82,6 +93,17 @@ object TeacherScheduleHelper {
             getCachedJson(context)
         }
     }
+
+    private fun downloadText(urlStr: String): String {
+        val conn = URL(urlStr).openConnection() as HttpURLConnection
+        conn.connectTimeout = 8000
+        conn.readTimeout = 8000
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+        val res = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        conn.disconnect()
+        return res
+    }
+
 
     private fun getCachedJson(context: Context): String? =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("cached_json", null)
