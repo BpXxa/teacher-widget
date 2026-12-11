@@ -9,6 +9,7 @@
         android:icon="@android:drawable/sym_def_app_icon"
         android:label="Расписание учителя"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
         <activity
