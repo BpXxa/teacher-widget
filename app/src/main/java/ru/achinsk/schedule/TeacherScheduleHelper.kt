@@ -75,19 +75,20 @@ object TeacherScheduleHelper {
             var targetUrl = urlStr
             var text = downloadText(targetUrl)
 
-            if (targetUrl.endsWith(".html", ignoreCase = true) || text.trimStart().startsWith("<")) {
-                val regex = Regex("""src=["']([^"']*95807346[^"']*\.js[^"']*|[^"']*nika_data[^"']*\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
+             if (targetUrl.endsWith(".html", ignoreCase = true) || text.trimStart().startsWith("<")) {
+                val regex = Regex("""src=["']([^"']*nika_data[^"']*\.js[^"']*|[^"']*\d{6,}[^"']*\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
                 val match = regex.find(text)
                 if (match != null) {
                     val src = match.groupValues[1]
                     targetUrl = when {
                         src.startsWith("http") -> src
-                        src.startsWith("/") -> "http://nikasoft.ru$src"
+                        src.startsWith("/") -> "http://raspisanie.nikasoft.ru$src"
                         else -> targetUrl.substringBeforeLast('/') + "/" + src
                     }
                     text = downloadText(targetUrl)
                 }
             }
+
 
             val startIdx = text.indexOf('{')
             val endIdx = text.lastIndexOf('}')
