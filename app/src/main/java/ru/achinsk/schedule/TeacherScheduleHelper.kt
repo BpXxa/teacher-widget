@@ -22,10 +22,15 @@ data class TeacherLesson(
 )
 
 data class LessonRowUi(
-    val text: String,
+    val num: String,
+    val time: String,
+    val classTitle: String,
+    val subject: String,
+    val room: String,
     val isCurrent: Boolean,
     val isPast: Boolean,
-    val isAlert: Boolean
+    val isAlert: Boolean,
+    val isWindow: Boolean = false
 )
 
 data class WidgetState(
@@ -332,7 +337,7 @@ object TeacherScheduleHelper {
         return h * 60 + m
     }
 
-    private fun computeWeekDayState(
+       private fun computeWeekDayState(
         teacherName: String,
         updateTime: String,
         targetDay: Int,
@@ -351,9 +356,22 @@ object TeacherScheduleHelper {
                 activeDayOfWeek = targetDay,
                 dayStatusText = "$dayPrefix • Нет уроков",
                 statusColor = 0xFF68D391.toInt(),
-                rows = listOf(LessonRowUi("Свободный день — уроков нет", isCurrent = false, isPast = false, isAlert = false))
+                rows = listOf(
+                    LessonRowUi(
+                        num = "—",
+                        time = "",
+                        classTitle = "Свободный день",
+                        subject = "Уроков по расписанию нет",
+                        room = "отдых",
+                        isCurrent = false,
+                        isPast = false,
+                        isAlert = false,
+                        isWindow = true
+                    )
+                )
             )
         }
+
         val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
         val activeIdx = if (isToday) lessons.indexOfFirst { nowMin < it.endMin } else -1
 
@@ -368,23 +386,28 @@ object TeacherScheduleHelper {
             }
         }
 
-        val rows = lessons.mapIndexed { idx, l ->
+        val rows = lessons.take(8).mapIndexed { idx, l ->
             val startT = l.timeStr.substringBefore("–")
-            val lineText = when {
-                l.isCancelled -> "${l.num} | $startT | ${l.className} — ОТМЕНА"
-                l.isWindow -> "${l.num} | $startT | Окно"
-                else -> {
-                    val mark = if (l.isExchange) " [ЗАМЕНА]" else ""
-                    "${l.num} | $startT | ${l.className} • ${l.subject} (каб. ${l.room})$mark"
-                }
+            val clsTitle = when {
+                l.isCancelled -> "${l.className} • ОТМЕНА"
+                l.isWindow -> "Окно"
+                l.isExchange -> "${l.className} • ЗАМЕНА"
+                else -> l.className
             }
+            val subjText = if (l.isWindow) "Свободный урок" else l.subject
             val isCurrent = isToday && (idx == activeIdx)
             val isPast = isToday && (activeIdx == -1 || idx < activeIdx)
+
             LessonRowUi(
-                text = lineText,
+                num = l.num.toString(),
+                time = startT,
+                classTitle = clsTitle,
+                subject = subjText,
+                room = if (l.isWindow) "—" else l.room,
                 isCurrent = isCurrent,
                 isPast = isPast,
-                isAlert = l.isExchange || l.isCancelled
+                isAlert = l.isExchange || l.isCancelled,
+                isWindow = l.isWindow
             )
         }
 
