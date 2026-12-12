@@ -34,7 +34,6 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             val isLight = TeacherScheduleHelper.isLightTheme(context)
             val views = RemoteViews(context.packageName, R.layout.widget_teacher)
 
-            // Фон всего виджета и шапка
             views.setInt(
                 R.id.widget_root,
                 "setBackgroundResource",
@@ -44,14 +43,8 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.tv_teacher_name, if (isLight) 0xFF1A202C.toInt() else 0xFFFFFFFF.toInt())
 
             views.setTextViewText(R.id.tv_update_time, state.updateTime)
-            views.setTextColor(R.id.tv_update_time, if (isLight) 0xFF718096.toInt() else 0xFF8A94A6.toInt())
+            views.setTextColor(R.id.tv_update_time, if (isLight) 0xFF4A5568.toInt() else 0xFFA0AEC0.toInt())
             views.setTextColor(R.id.btn_refresh, if (isLight) 0xFF2563EB.toInt() else 0xFF68D391.toInt())
-
-            views.setTextViewText(R.id.tv_day_status, state.dayStatusText)
-            views.setTextColor(
-                R.id.tv_day_status,
-                if (isLight) 0xFF2563EB.toInt() else state.statusColor
-            )
 
             // Кнопки дней недели (Пн..Сб)
             val dayBtnIds = listOf(
@@ -70,8 +63,8 @@ class TeacherWidgetProvider : AppWidgetProvider() {
                 )
                 val dayColor = when {
                     isSelected -> 0xFFFFFFFF.toInt()
-                    isLight -> 0xFF4A5568.toInt()
-                    else -> 0xFFA0AEC0.toInt()
+                    isLight -> 0xFF2D3748.toInt()
+                    else -> 0xFFCBD5E0.toInt()
                 }
                 views.setTextColor(btnId, dayColor)
 
@@ -104,44 +97,38 @@ class TeacherWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(subjIds[i], row.subject)
                     views.setTextViewText(roomIds[i], row.room)
 
+                    // Рамка только на текущем уроке, без желтого фона замен
                     val rowBg = when {
                         isLight && row.isCurrent -> R.drawable.bg_lesson_current_light
-                        isLight && row.isAlert -> R.drawable.bg_lesson_alert_light
                         !isLight && row.isCurrent -> R.drawable.bg_lesson_current
                         else -> 0
                     }
                     views.setInt(rowIds[i], "setBackgroundResource", rowBg)
 
                     if (isLight) {
-                        val numColor = when {
-                            row.isAlert -> 0xFFD97706.toInt()
-                            row.isPast -> 0xFFA0AEC0.toInt()
-                            else -> 0xFF2563EB.toInt()
-                        }
+                        val numColor = if (row.isAlert) 0xFFD97706.toInt() else 0xFF2563EB.toInt()
                         val clsColor = when {
                             row.isAlert -> 0xFFB45309.toInt()
-                            row.isWindow -> 0xFF718096.toInt()
-                            row.isPast -> 0xFF94A3B8.toInt()
+                            row.isWindow -> 0xFF4A5568.toInt()
                             else -> 0xFF1A202C.toInt()
                         }
                         views.setTextColor(numIds[i], numColor)
-                        views.setTextColor(timeIds[i], 0xFF718096.toInt())
+                        views.setTextColor(timeIds[i], 0xFF4A5568.toInt())
                         views.setTextColor(clsIds[i], clsColor)
-                        views.setTextColor(subjIds[i], if (row.isPast) 0xFFA0AEC0.toInt() else 0xFF4A5568.toInt())
+                        views.setTextColor(subjIds[i], 0xFF4A5568.toInt())
 
                         views.setInt(roomIds[i], "setBackgroundResource", R.drawable.bg_room_badge_light)
                         views.setTextColor(roomIds[i], if (row.isAlert) 0xFFB45309.toInt() else 0xFF1E293B.toInt())
                     } else {
                         val mainColor = when {
                             row.isAlert -> 0xFFFEB2B2.toInt()
-                            row.isWindow -> 0xFF8A94A6.toInt()
-                            row.isPast -> 0xFF718096.toInt()
+                            row.isWindow -> 0xFFA0AEC0.toInt()
                             else -> 0xFFFFFFFF.toInt()
                         }
                         views.setTextColor(numIds[i], mainColor)
-                        views.setTextColor(timeIds[i], 0xFF8A94A6.toInt())
+                        views.setTextColor(timeIds[i], 0xFFA0AEC0.toInt())
                         views.setTextColor(clsIds[i], mainColor)
-                        views.setTextColor(subjIds[i], if (row.isPast) 0xFF5A6578.toInt() else 0xFFA0AEC0.toInt())
+                        views.setTextColor(subjIds[i], 0xFFCBD5E0.toInt())
 
                         views.setInt(roomIds[i], "setBackgroundResource", R.drawable.bg_widget_room_badge)
                         views.setTextColor(roomIds[i], 0xFFFFFFFF.toInt())
@@ -168,7 +155,6 @@ class TeacherWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.tv_teacher_name, openAppPending)
-            views.setOnClickPendingIntent(R.id.tv_day_status, openAppPending)
 
             manager.updateAppWidget(appWidgetId, views)
         }
