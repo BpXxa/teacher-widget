@@ -38,7 +38,6 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.tv_day_status, state.dayStatusText)
             views.setTextColor(R.id.tv_day_status, state.statusColor)
 
-            // Кнопки дней недели (Пн = 1 .. Сб = 6)
             val dayBtnIds = listOf(
                 R.id.btn_day_1, R.id.btn_day_2, R.id.btn_day_3,
                 R.id.btn_day_4, R.id.btn_day_5, R.id.btn_day_6
@@ -69,38 +68,44 @@ class TeacherWidgetProvider : AppWidgetProvider() {
                 views.setOnClickPendingIntent(btnId, dayPending)
             }
 
-            // Список до 9 уроков с выделением текущего
-            val lessonIds = listOf(
-                R.id.tv_lesson_1, R.id.tv_lesson_2, R.id.tv_lesson_3,
-                R.id.tv_lesson_4, R.id.tv_lesson_5, R.id.tv_lesson_6,
-                R.id.tv_lesson_7, R.id.tv_lesson_8, R.id.tv_lesson_9
-            )
-            for (i in lessonIds.indices) {
-                val tvId = lessonIds[i]
+            val rowIds = listOf(R.id.row_1, R.id.row_2, R.id.row_3, R.id.row_4, R.id.row_5, R.id.row_6, R.id.row_7, R.id.row_8)
+            val numIds = listOf(R.id.num_1, R.id.num_2, R.id.num_3, R.id.num_4, R.id.num_5, R.id.num_6, R.id.num_7, R.id.num_8)
+            val timeIds = listOf(R.id.time_1, R.id.time_2, R.id.time_3, R.id.time_4, R.id.time_5, R.id.time_6, R.id.time_7, R.id.time_8)
+            val clsIds = listOf(R.id.cls_1, R.id.cls_2, R.id.cls_3, R.id.cls_4, R.id.cls_5, R.id.cls_6, R.id.cls_7, R.id.cls_8)
+            val subjIds = listOf(R.id.subj_1, R.id.subj_2, R.id.subj_3, R.id.subj_4, R.id.subj_5, R.id.subj_6, R.id.subj_7, R.id.subj_8)
+            val roomIds = listOf(R.id.room_1, R.id.room_2, R.id.room_3, R.id.room_4, R.id.room_5, R.id.room_6, R.id.room_7, R.id.room_8)
+
+            for (i in rowIds.indices) {
                 if (i < state.rows.size) {
                     val row = state.rows[i]
-                    views.setViewVisibility(tvId, View.VISIBLE)
-                    views.setTextViewText(tvId, row.text)
+                    views.setViewVisibility(rowIds[i], View.VISIBLE)
+                    views.setTextViewText(numIds[i], row.num)
+                    views.setTextViewText(timeIds[i], row.time)
+                    views.setTextViewText(clsIds[i], row.classTitle)
+                    views.setTextViewText(subjIds[i], row.subject)
+                    views.setTextViewText(roomIds[i], row.room)
 
                     views.setInt(
-                        tvId,
+                        rowIds[i],
                         "setBackgroundResource",
                         if (row.isCurrent) R.drawable.bg_lesson_current else 0
                     )
 
-                    val textColor = when {
+                    val mainColor = when {
                         row.isAlert -> 0xFFFEB2B2.toInt()
-                        row.isCurrent -> 0xFFFFFFFF.toInt()
+                        row.isWindow -> 0xFF8A94A6.toInt()
                         row.isPast -> 0xFF718096.toInt()
-                        else -> 0xFFE2E8F0.toInt()
+                        else -> 0xFFFFFFFF.toInt()
                     }
-                    views.setTextColor(tvId, textColor)
+                    views.setTextColor(clsIds[i], mainColor)
+                    views.setTextColor(numIds[i], mainColor)
+                    views.setTextColor(subjIds[i], if (row.isPast) 0xFF5A6578.toInt() else 0xFFA0AEC0.toInt())
+                    views.setViewVisibility(roomIds[i], if (row.isWindow) View.INVISIBLE else View.VISIBLE)
                 } else {
-                    views.setViewVisibility(tvId, View.GONE)
+                    views.setViewVisibility(rowIds[i], View.GONE)
                 }
             }
 
-            // Клик на ↻ сбрасывает день на «Сегодня» и обновляет данные из сети
             val refreshIntent = Intent(context, TeacherWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH
             }
@@ -110,7 +115,6 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.btn_refresh, refreshPending)
 
-            // Клик по имени учителя или статусной строке открывает настройки
             val openAppIntent = Intent(context, MainActivity::class.java)
             val openAppPending = PendingIntent.getActivity(
                 context, 1, openAppIntent,
