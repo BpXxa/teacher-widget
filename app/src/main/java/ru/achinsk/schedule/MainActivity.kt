@@ -97,6 +97,18 @@ class MainActivity : Activity() {
             setPadding(0, 20, 0, 24)
         }
         root.addView(tvStatus)
+        val cbLightTheme = CheckBox(this).apply {
+            text = "Светлая тема виджета"
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            isChecked = TeacherScheduleHelper.isLightTheme(this@MainActivity)
+            setPadding(0, 0, 0, 24)
+            setOnCheckedChangeListener { _, isChecked ->
+                TeacherScheduleHelper.setLightTheme(this@MainActivity, isChecked)
+                TeacherWidgetProvider.updateAllWidgets(this@MainActivity, fetchFromNetwork = false)
+            }
+        }
+        root.addView(cbLightTheme)
 
         btnSave = Button(this).apply {
             text = "Сохранить и обновить виджет"
