@@ -353,3 +353,47 @@ object TeacherScheduleHelper {
                 rows = listOf(LessonRowUi("Свободный день — уроков нет", isCurrent = false, isPast = false, isAlert = false))
             )
         }
+        val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+        val activeIdx = if (isToday) lessons.indexOfFirst { nowMin < it.endMin } else -1
+
+        val statusText = when {
+            !isToday -> "$dayPrefix • Всего уроков: ${lessons.count { !it.isWindow && !it.isCancelled }}"
+            activeIdx == -1 -> "$dayPrefix • Уроки на сегодня закончились"
+            nowMin >= lessons[activeIdx].startMin -> "$dayPrefix • Идёт ${lessons[activeIdx].num} урок (до ${lessons[activeIdx].timeStr.substringAfter("–")})"
+            else -> {
+                val diff = lessons[activeIdx].startMin - nowMin
+                if (diff <= 60) "$dayPrefix • Следующий через $diff мин"
+                else "$dayPrefix • Начало в ${lessons[activeIdx].timeStr.substringBefore("–")}"
+            }
+        }
+
+        val rows = lessons.mapIndexed { idx, l ->
+            val startT = l.timeStr.substringBefore("–")
+            val lineText = when {
+                l.isCancelled -> "${l.num} | $startT | ${l.className} — ОТМЕНА"
+                l.isWindow -> "${l.num} | $startT | Окно"
+                else -> {
+                    val mark = if (l.isExchange) " [ЗАМЕНА]" else ""
+                    "${l.num} | $startT | ${l.className} • ${l.subject} (каб. ${l.room})$mark"
+                }
+            }
+            val isCurrent = isToday && (idx == activeIdx)
+            val isPast = isToday && (activeIdx == -1 || idx < activeIdx)
+            LessonRowUi(
+                text = lineText,
+                isCurrent = isCurrent,
+                isPast = isPast,
+                isAlert = l.isExchange || l.isCancelled
+            )
+        }
+
+        return WidgetState(
+            teacherName = teacherName,
+            updateTime = updateTime,
+            activeDayOfWeek = targetDay,
+            dayStatusText = statusText,
+            statusColor = if (isToday && activeIdx != -1) 0xFF68D391.toInt() else 0xFF63B3ED.toInt(),
+            rows = rows
+        )
+    }
+}
