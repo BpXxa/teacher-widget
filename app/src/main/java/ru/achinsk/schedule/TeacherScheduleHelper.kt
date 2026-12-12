@@ -62,6 +62,14 @@ object TeacherScheduleHelper {
 
     fun getSelectedDay(context: Context): Int =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt("selected_day", 0)
+    fun setLightTheme(context: Context, isLight: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putBoolean("is_light_theme", isLight)
+            .apply()
+    }
+
+    fun isLightTheme(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean("is_light_theme", false)
 
     fun getTeacherId(context: Context): String =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("teacher_id", "") ?: ""
