@@ -29,6 +29,8 @@
             android:name=".DatePickerActivity"
             android:exported="true"
             android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar" />
 
         <receiver
