@@ -23,10 +23,12 @@ data class TeacherLesson(
 
 data class LessonRowUi(
     val num: String,
-    val time: String,
+    val timeStart: String,
+    val timeEnd: String,
     val classTitle: String,
     val subject: String,
     val room: String,
+    val breakAfterText: String?,
     val isCurrent: Boolean,
     val isPast: Boolean,
     val isAlert: Boolean,
@@ -36,7 +38,7 @@ data class LessonRowUi(
 data class WidgetState(
     val teacherName: String,
     val updateTime: String,
-    val activeDayOfWeek: Int, // 1=Пн .. 6=Сб
+    val activeDayOfWeek: Int,
     val dayStatusText: String,
     val statusColor: Int,
     val rows: List<LessonRowUi>
@@ -62,6 +64,7 @@ object TeacherScheduleHelper {
 
     fun getSelectedDay(context: Context): Int =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt("selected_day", 0)
+
     fun setLightTheme(context: Context, isLight: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putBoolean("is_light_theme", isLight)
@@ -88,20 +91,19 @@ object TeacherScheduleHelper {
             var targetUrl = urlStr
             var text = downloadText(targetUrl)
 
-             if (targetUrl.endsWith(".html", ignoreCase = true) || text.trimStart().startsWith("<")) {
+            if (targetUrl.endsWith(".html", ignoreCase = true) || text.trimStart().startsWith("<")) {
                 val regex = Regex("""src=["']([^"']*nika_data[^"']*\.js[^"']*|[^"']*\d{6,}[^"']*\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
                 val match = regex.find(text)
                 if (match != null) {
                     val src = match.groupValues[1]
                     targetUrl = when {
                         src.startsWith("http") -> src
-                        src.startsWith("/") -> "http://raspisanie.nikasoft.ru$src"
+                        src.startsWith("/") -> "http://nikasoft.ru$src"
                         else -> targetUrl.substringBeforeLast('/') + "/" + src
                     }
                     text = downloadText(targetUrl)
                 }
             }
-
 
             val startIdx = text.indexOf('{')
             val endIdx = text.lastIndexOf('}')
@@ -145,13 +147,12 @@ object TeacherScheduleHelper {
         val nowCal = Calendar.getInstance()
         val todayDow = nowCal.get(Calendar.DAY_OF_WEEK).let { if (it == Calendar.SUNDAY) 7 else it - 1 }
         val savedDay = getSelectedDay(context)
-        val targetDay = if (savedDay in 1..6) savedDay else (if (todayDow in 1..6) todayDow else 1)
+        var targetDay = if (savedDay in 1..6) savedDay else (if (todayDow in 1..6) todayDow else 1)
 
         val targetCal = (nowCal.clone() as Calendar).apply {
             val currentMonOffset = if (todayDow == 7) 1 else (1 - todayDow)
             add(Calendar.DAY_OF_YEAR, currentMonOffset + (targetDay - 1))
         }
-        val isToday = (targetDay == todayDow)
 
         if (teacherId.isBlank()) {
             return WidgetState(
@@ -175,7 +176,26 @@ object TeacherScheduleHelper {
 
         return try {
             val root = JSONObject(jsonStr)
-            val lessons = parseTeacherLessonsForDate(root, teacherId, targetCal, targetDay)
+            var lessons = parseTeacherLessonsForDate(root, teacherId, targetCal, targetDay)
+
+            if (savedDay == 0 && targetDay == todayDow && lessons.isNotEmpty()) {
+                val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+                val lastLessonEnd = lessons.maxOf { it.endMin }
+                if (nowMin >= lastLessonEnd + 60) {
+                    if (todayDow == 6) {
+                        targetDay = 1
+                        targetCal.add(Calendar.DAY_OF_YEAR, 2)
+                    } else {
+                        targetDay = todayDow + 1
+                        targetCal.add(Calendar.DAY_OF_YEAR, 1)
+                    }
+                    lessons = parseTeacherLessonsForDate(root, teacherId, targetCal, targetDay)
+                }
+            }
+
+            val isToday = (targetCal.get(Calendar.YEAR) == nowCal.get(Calendar.YEAR) &&
+                    targetCal.get(Calendar.DAY_OF_YEAR) == nowCal.get(Calendar.DAY_OF_YEAR))
+
             computeWeekDayState(teacherName, updateTime, targetDay, isToday, lessons, nowCal, targetCal)
         } catch (e: Exception) {
             WidgetState(
@@ -230,7 +250,7 @@ object TeacherScheduleHelper {
             val classExch = exchangeObj.optJSONObject(classId)
             val dayExch = classExch?.optJSONObject(dateIso) ?: classExch?.optJSONObject(dateDot)
 
-            for (lessonNum in 1..9) {
+            for (lessonNum in 1..25) {
                 val dayKey = (nikaDay * 100 + lessonNum).toString()
                 val baseEntry = classSched.optJSONObject(dayKey)
                 val exchRaw = dayExch?.opt(lessonNum.toString())
@@ -249,7 +269,6 @@ object TeacherScheduleHelper {
                 }
 
                 if (activeEntry == null) continue
-
                 val tArr = activeEntry.optJSONArray("t") ?: continue
                 val sArr = activeEntry.optJSONArray("s")
                 val rArr = activeEntry.optJSONArray("r")
@@ -312,9 +331,8 @@ object TeacherScheduleHelper {
                 )
             }
         }
-        return withWindows.take(9)
+        return withWindows
     }
-
     private fun parseLessonTime(timesObj: JSONObject, lessonNum: Int): Triple<String, Int, Int> {
         val key = lessonNum.toString()
         val arr = timesObj.optJSONArray(key)
@@ -333,8 +351,15 @@ object TeacherScheduleHelper {
         }
         val startMin = toMinutes(start, 8 * 60 + (lessonNum - 1) * 55)
         val endMin = toMinutes(end, startMin + 40)
-        val label = if (start.isNotEmpty() && end.isNotEmpty()) "$start–$end" else "$lessonNum ур."
-        return Triple(label, startMin, endMin)
+        val startFormatted = formatMinutes(startMin)
+        val endFormatted = formatMinutes(endMin)
+        return Triple("$startFormatted–$endFormatted", startMin, endMin)
+    }
+
+    private fun formatMinutes(totalMin: Int): String {
+        val h = totalMin / 60
+        val m = totalMin % 60
+        return String.format(Locale.getDefault(), "%02d:%02d", h, m)
     }
 
     private fun toMinutes(hhmm: String, fallback: Int): Int {
@@ -345,7 +370,7 @@ object TeacherScheduleHelper {
         return h * 60 + m
     }
 
-       private fun computeWeekDayState(
+    private fun computeWeekDayState(
         teacherName: String,
         updateTime: String,
         targetDay: Int,
@@ -367,10 +392,12 @@ object TeacherScheduleHelper {
                 rows = listOf(
                     LessonRowUi(
                         num = "—",
-                        time = "",
+                        timeStart = "",
+                        timeEnd = "",
                         classTitle = "Свободный день",
                         subject = "Уроков по расписанию нет",
                         room = "отдых",
+                        breakAfterText = null,
                         isCurrent = false,
                         isPast = false,
                         isAlert = false,
@@ -379,7 +406,6 @@ object TeacherScheduleHelper {
                 )
             )
         }
-
         val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
         val activeIdx = if (isToday) lessons.indexOfFirst { nowMin < it.endMin } else -1
 
@@ -394,8 +420,9 @@ object TeacherScheduleHelper {
             }
         }
 
-        val rows = lessons.take(8).mapIndexed { idx, l ->
+        val rows = lessons.mapIndexed { idx, l ->
             val startT = l.timeStr.substringBefore("–")
+            val endT = l.timeStr.substringAfter("–")
             val clsTitle = when {
                 l.isCancelled -> "${l.className} • ОТМЕНА"
                 l.isWindow -> "Окно"
@@ -406,12 +433,22 @@ object TeacherScheduleHelper {
             val isCurrent = isToday && (idx == activeIdx)
             val isPast = isToday && (activeIdx == -1 || idx < activeIdx)
 
+            val breakText = if (idx < lessons.size - 1) {
+                val nextLesson = lessons[idx + 1]
+                val breakMin = nextLesson.startMin - l.endMin
+                if (breakMin > 0) "перемена $breakMin мин" else null
+            } else {
+                null
+            }
+
             LessonRowUi(
                 num = l.num.toString(),
-                time = startT,
+                timeStart = startT,
+                timeEnd = endT,
                 classTitle = clsTitle,
                 subject = subjText,
                 room = if (l.isWindow) "—" else l.room,
+                breakAfterText = breakText,
                 isCurrent = isCurrent,
                 isPast = isPast,
                 isAlert = l.isExchange || l.isCancelled,
