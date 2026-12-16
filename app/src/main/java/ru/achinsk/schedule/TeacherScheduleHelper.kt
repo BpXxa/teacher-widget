@@ -64,7 +64,6 @@ object TeacherScheduleHelper {
 
     fun getSelectedDay(context: Context): Int =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt("selected_day", 0)
-
     fun setLightTheme(context: Context, isLight: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putBoolean("is_light_theme", isLight)
@@ -80,12 +79,17 @@ object TeacherScheduleHelper {
     fun getTeacherName(context: Context): String =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("teacher_name", "Учитель") ?: "Учитель"
 
-    fun getSchoolUrl(context: Context): String =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("school_url", "") ?: ""
+    fun getSchoolUrl(context: Context): String {
+        val defaultUrl = "http://" + "raspisanie." + "nikasoft.ru/" + "95807346.html"
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("school_url", defaultUrl)
+            ?.ifBlank { defaultUrl }
+            ?: defaultUrl
+    }
 
     fun fetchAndCacheJson(context: Context): String? {
         val urlStr = getSchoolUrl(context)
-        if (urlStr.isBlank()) return getCachedJson(context)
+        val baseHost = "http://" + "raspisanie." + "nikasoft.ru"
 
         return try {
             var targetUrl = urlStr
@@ -98,7 +102,8 @@ object TeacherScheduleHelper {
                     val src = match.groupValues[1]
                     targetUrl = when {
                         src.startsWith("http") -> src
-                        src.startsWith("/") -> "http://nikasoft.ru$src"
+                        src.startsWith("//") -> "https:$src"
+                        src.startsWith("/") -> "$baseHost$src"
                         else -> targetUrl.substringBeforeLast('/') + "/" + src
                     }
                     text = downloadText(targetUrl)
@@ -123,16 +128,29 @@ object TeacherScheduleHelper {
         }
     }
 
-    private fun downloadText(urlStr: String): String {
-        val conn = URL(urlStr).openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 8000
-        conn.setRequestProperty("User-Agent", "Mozilla/5.0")
-        val res = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        conn.disconnect()
-        return res
+    private fun downloadText(initialUrl: String): String {
+        var currentUrl = initialUrl
+        var redirects = 0
+        while (redirects < 5) {
+            val conn = URL(currentUrl).openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = true
+            conn.connectTimeout = 10000
+            conn.readTimeout = 10000
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val loc = conn.getHeaderField("Location") ?: break
+                currentUrl = if (loc.startsWith("http")) loc else URL(URL(currentUrl), loc).toString()
+                conn.disconnect()
+                redirects++
+                continue
+            }
+            val res = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            conn.disconnect()
+            return res
+        }
+        return ""
     }
-
     private fun getCachedJson(context: Context): String? =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("cached_json", null)
 
@@ -208,6 +226,7 @@ object TeacherScheduleHelper {
             )
         }
     }
+
     private fun parseTeacherLessonsForDate(
         root: JSONObject,
         teacherId: String,
@@ -269,6 +288,7 @@ object TeacherScheduleHelper {
                 }
 
                 if (activeEntry == null) continue
+
                 val tArr = activeEntry.optJSONArray("t") ?: continue
                 val sArr = activeEntry.optJSONArray("s")
                 val rArr = activeEntry.optJSONArray("r")
@@ -406,6 +426,7 @@ object TeacherScheduleHelper {
                 )
             )
         }
+
         val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
         val activeIdx = if (isToday) lessons.indexOfFirst { nowMin < it.endMin } else -1
 
