@@ -35,15 +35,22 @@ data class LessonRowUi(
     val isWindow: Boolean = false
 )
 
+data class DayTabUi(
+    val dayNum: Int,
+    val shortName: String,
+    val dateText: String,
+    val dateMillis: Long
+)
+
 data class WidgetState(
     val teacherName: String,
     val updateTime: String,
     val activeDayOfWeek: Int,
     val dayStatusText: String,
     val statusColor: Int,
+    val dayTabs: List<DayTabUi>,
     val rows: List<LessonRowUi>
 )
-
 object TeacherScheduleHelper {
 
     private const val PREFS_NAME = "teacher_widget_prefs"
@@ -66,6 +73,7 @@ object TeacherScheduleHelper {
             .putString("teacher_name", teacherName)
             .apply()
     }
+
     fun setSelectedDay(context: Context, dayOfWeek: Int) {
         invalidateMemoryCache()
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
@@ -106,6 +114,24 @@ object TeacherScheduleHelper {
         }
     }
 
+    fun buildDayTabsForDate(targetCal: Calendar): List<DayTabUi> {
+        val dow = targetCal.get(Calendar.DAY_OF_WEEK).let { if (it == Calendar.SUNDAY) 7 else it - 1 }
+        val monCal = (targetCal.clone() as Calendar).apply {
+            val offset = if (dow == 7) 1 else (1 - dow)
+            add(Calendar.DAY_OF_YEAR, offset)
+        }
+        val names = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
+        val fmt = SimpleDateFormat("dd.MM", Locale.getDefault())
+        return (0 until 6).map { idx ->
+            val dayCal = (monCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, idx) }
+            DayTabUi(
+                dayNum = idx + 1,
+                shortName = names[idx],
+                dateText = fmt.format(dayCal.time),
+                dateMillis = dayCal.timeInMillis
+            )
+        }
+    }
     fun setLightTheme(context: Context, isLight: Boolean) {
         invalidateMemoryCache()
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
@@ -202,7 +228,7 @@ object TeacherScheduleHelper {
     private fun getLastUpdate(context: Context): String =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("last_update", "--:--") ?: "--:--"
 
-    fun buildWidgetState(context: Context): WidgetState {
+       fun buildWidgetState(context: Context): WidgetState {
         val teacherId = getTeacherId(context)
         val teacherName = getTeacherName(context)
         val updateTime = getLastUpdate(context)
@@ -228,6 +254,7 @@ object TeacherScheduleHelper {
                 activeDayOfWeek = targetDay,
                 dayStatusText = "Нажмите сюда для выбора фамилии",
                 statusColor = 0xFF63B3ED.toInt(),
+                dayTabs = buildDayTabsForDate(targetCal),
                 rows = emptyList()
             )
         }
@@ -238,6 +265,7 @@ object TeacherScheduleHelper {
             activeDayOfWeek = targetDay,
             dayStatusText = "Нет данных — нажмите ↻",
             statusColor = 0xFFFC8181.toInt(),
+            dayTabs = buildDayTabsForDate(targetCal),
             rows = emptyList()
         )
 
@@ -271,6 +299,7 @@ object TeacherScheduleHelper {
                 activeDayOfWeek = targetDay,
                 dayStatusText = "Ошибка: ${e.message}",
                 statusColor = 0xFFFC8181.toInt(),
+                dayTabs = buildDayTabsForDate(targetCal),
                 rows = emptyList()
             )
         }
@@ -462,6 +491,7 @@ object TeacherScheduleHelper {
                 activeDayOfWeek = targetDay,
                 dayStatusText = "$dayPrefix • Нет уроков",
                 statusColor = 0xFF68D391.toInt(),
+                dayTabs = buildDayTabsForDate(targetCal),
                 rows = listOf(
                     LessonRowUi(
                         num = "—",
@@ -536,6 +566,7 @@ object TeacherScheduleHelper {
             activeDayOfWeek = targetDay,
             dayStatusText = statusText,
             statusColor = if (isToday && activeIdx != -1) 0xFF68D391.toInt() else 0xFF63B3ED.toInt(),
+            dayTabs = buildDayTabsForDate(targetCal),
             rows = rows
         )
     }
