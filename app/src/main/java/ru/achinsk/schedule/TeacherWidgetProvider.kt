@@ -7,14 +7,17 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.widget.RemoteViews
 
 class TeacherWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "ru.achinsk.schedule.ACTION_REFRESH_WIDGET"
-        const val ACTION_SELECT_DAY = "ru.achinsk.schedule.ACTION_SELECT_DAY"
-        const val EXTRA_DAY = "extra_day"
+        const val ACTION_SELECT_DATE = "ru.achinsk.schedule.ACTION_SELECT_DATE"
+        const val EXTRA_DATE_MILLIS = "extra_date_millis"
 
         fun updateAllWidgets(context: Context, fetchFromNetwork: Boolean = false) {
             Thread {
@@ -47,7 +50,7 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.btn_refresh, if (isLight) 0xFF2563EB.toInt() else 0xFF68D391.toInt())
 
             val calendarIntent = Intent(context, DatePickerActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_HISTORY
             }
             val calendarPending = PendingIntent.getActivity(
                 context, 2, calendarIntent,
@@ -60,9 +63,25 @@ class TeacherWidgetProvider : AppWidgetProvider() {
                 R.id.btn_day_4, R.id.btn_day_5, R.id.btn_day_6
             )
             for (i in dayBtnIds.indices) {
-                val dayNum = i + 1
                 val btnId = dayBtnIds[i]
+                val tab = state.dayTabs.getOrNull(i)
+                val dayNum = tab?.dayNum ?: (i + 1)
                 val isSelected = (dayNum == state.activeDayOfWeek)
+
+                if (tab != null) {
+                    val label = "${tab.shortName}\n${tab.dateText}"
+                    val span = SpannableString(label)
+                    val newlineIdx = label.indexOf('\n')
+                    if (newlineIdx != -1) {
+                        span.setSpan(
+                            RelativeSizeSpan(0.75f),
+                            newlineIdx + 1,
+                            label.length,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
+                    }
+                    views.setTextViewText(btnId, span)
+                }
 
                 views.setInt(
                     btnId,
@@ -77,8 +96,8 @@ class TeacherWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(btnId, dayColor)
 
                 val dayIntent = Intent(context, TeacherWidgetProvider::class.java).apply {
-                    action = ACTION_SELECT_DAY
-                    putExtra(EXTRA_DAY, dayNum)
+                    action = ACTION_SELECT_DATE
+                    putExtra(EXTRA_DATE_MILLIS, tab?.dateMillis ?: 0L)
                 }
                 val dayPending = PendingIntent.getBroadcast(
                     context, 100 + dayNum, dayIntent,
@@ -120,7 +139,6 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             manager.updateAppWidget(appWidgetId, views)
         }
     }
-
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         TeacherScheduleHelper.setSelectedDay(context, 0)
         updateAllWidgets(context, fetchFromNetwork = true)
@@ -133,10 +151,10 @@ class TeacherWidgetProvider : AppWidgetProvider() {
                 TeacherScheduleHelper.setSelectedDay(context, 0)
                 updateAllWidgets(context, fetchFromNetwork = true)
             }
-            ACTION_SELECT_DAY -> {
-                val day = intent.getIntExtra(EXTRA_DAY, 0)
-                if (day in 1..6) {
-                    TeacherScheduleHelper.setSelectedDay(context, day)
+            ACTION_SELECT_DATE -> {
+                val millis = intent.getLongExtra(EXTRA_DATE_MILLIS, 0L)
+                if (millis > 0L) {
+                    TeacherScheduleHelper.setSelectedDate(context, millis)
                     updateAllWidgets(context, fetchFromNetwork = false)
                 }
             }
