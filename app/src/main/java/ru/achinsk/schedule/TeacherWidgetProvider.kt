@@ -6,7 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.view.View
+import android.net.Uri
 import android.widget.RemoteViews
 
 class TeacherWidgetProvider : AppWidgetProvider() {
@@ -46,7 +46,6 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.tv_update_time, if (isLight) 0xFF4A5568.toInt() else 0xFFA0AEC0.toInt())
             views.setTextColor(R.id.btn_refresh, if (isLight) 0xFF2563EB.toInt() else 0xFF68D391.toInt())
 
-            // Кнопки дней недели (Пн..Сб)
             val dayBtnIds = listOf(
                 R.id.btn_day_1, R.id.btn_day_2, R.id.btn_day_3,
                 R.id.btn_day_4, R.id.btn_day_5, R.id.btn_day_6
@@ -79,66 +78,13 @@ class TeacherWidgetProvider : AppWidgetProvider() {
                 views.setOnClickPendingIntent(btnId, dayPending)
             }
 
-            // Карточки уроков 1..8
-            val rowIds = listOf(R.id.row_1, R.id.row_2, R.id.row_3, R.id.row_4, R.id.row_5, R.id.row_6, R.id.row_7, R.id.row_8)
-            val numIds = listOf(R.id.num_1, R.id.num_2, R.id.num_3, R.id.num_4, R.id.num_5, R.id.num_6, R.id.num_7, R.id.num_8)
-            val timeIds = listOf(R.id.time_1, R.id.time_2, R.id.time_3, R.id.time_4, R.id.time_5, R.id.time_6, R.id.time_7, R.id.time_8)
-            val clsIds = listOf(R.id.cls_1, R.id.cls_2, R.id.cls_3, R.id.cls_4, R.id.cls_5, R.id.cls_6, R.id.cls_7, R.id.cls_8)
-            val subjIds = listOf(R.id.subj_1, R.id.subj_2, R.id.subj_3, R.id.subj_4, R.id.subj_5, R.id.subj_6, R.id.subj_7, R.id.subj_8)
-            val roomIds = listOf(R.id.room_1, R.id.room_2, R.id.room_3, R.id.room_4, R.id.room_5, R.id.room_6, R.id.room_7, R.id.room_8)
-
-            for (i in rowIds.indices) {
-                if (i < state.rows.size) {
-                    val row = state.rows[i]
-                    views.setViewVisibility(rowIds[i], View.VISIBLE)
-                    views.setTextViewText(numIds[i], row.num)
-                    views.setTextViewText(timeIds[i], row.time)
-                    views.setTextViewText(clsIds[i], row.classTitle)
-                    views.setTextViewText(subjIds[i], row.subject)
-                    views.setTextViewText(roomIds[i], row.room)
-
-                    // Рамка только на текущем уроке, без желтого фона замен
-                    val rowBg = when {
-                        isLight && row.isCurrent -> R.drawable.bg_lesson_current_light
-                        !isLight && row.isCurrent -> R.drawable.bg_lesson_current
-                        else -> 0
-                    }
-                    views.setInt(rowIds[i], "setBackgroundResource", rowBg)
-
-                    if (isLight) {
-                        val numColor = if (row.isAlert) 0xFFD97706.toInt() else 0xFF2563EB.toInt()
-                        val clsColor = when {
-                            row.isAlert -> 0xFFB45309.toInt()
-                            row.isWindow -> 0xFF4A5568.toInt()
-                            else -> 0xFF1A202C.toInt()
-                        }
-                        views.setTextColor(numIds[i], numColor)
-                        views.setTextColor(timeIds[i], 0xFF4A5568.toInt())
-                        views.setTextColor(clsIds[i], clsColor)
-                        views.setTextColor(subjIds[i], 0xFF4A5568.toInt())
-
-                        views.setInt(roomIds[i], "setBackgroundResource", R.drawable.bg_room_badge_light)
-                        views.setTextColor(roomIds[i], if (row.isAlert) 0xFFB45309.toInt() else 0xFF1E293B.toInt())
-                    } else {
-                        val mainColor = when {
-                            row.isAlert -> 0xFFFEB2B2.toInt()
-                            row.isWindow -> 0xFFA0AEC0.toInt()
-                            else -> 0xFFFFFFFF.toInt()
-                        }
-                        views.setTextColor(numIds[i], mainColor)
-                        views.setTextColor(timeIds[i], 0xFFA0AEC0.toInt())
-                        views.setTextColor(clsIds[i], mainColor)
-                        views.setTextColor(subjIds[i], 0xFFCBD5E0.toInt())
-
-                        views.setInt(roomIds[i], "setBackgroundResource", R.drawable.bg_widget_room_badge)
-                        views.setTextColor(roomIds[i], 0xFFFFFFFF.toInt())
-                    }
-
-                    views.setViewVisibility(roomIds[i], if (row.isWindow) View.INVISIBLE else View.VISIBLE)
-                } else {
-                    views.setViewVisibility(rowIds[i], View.GONE)
-                }
+            // Привязываем прокручиваемый список уроков и уведомляем его об обновлении данных
+            val serviceIntent = Intent(context, TeacherWidgetService::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
             }
+            views.setRemoteAdapter(R.id.lv_lessons, serviceIntent)
+            manager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.lv_lessons)
 
             val refreshIntent = Intent(context, TeacherWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH
