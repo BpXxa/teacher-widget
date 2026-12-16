@@ -30,7 +30,6 @@ data class LessonRowUi(
     val room: String,
     val breakAfterText: String?,
     val isCurrent: Boolean,
-    val isPast: Boolean,
     val isAlert: Boolean,
     val isWindow: Boolean = false
 )
@@ -46,11 +45,10 @@ data class WidgetState(
     val teacherName: String,
     val updateTime: String,
     val activeDayOfWeek: Int,
-    val dayStatusText: String,
-    val statusColor: Int,
     val dayTabs: List<DayTabUi>,
     val rows: List<LessonRowUi>
 )
+
 object TeacherScheduleHelper {
 
     private const val PREFS_NAME = "teacher_widget_prefs"
@@ -228,7 +226,7 @@ object TeacherScheduleHelper {
     private fun getLastUpdate(context: Context): String =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("last_update", "--:--") ?: "--:--"
 
-       fun buildWidgetState(context: Context): WidgetState {
+    fun buildWidgetState(context: Context): WidgetState {
         val teacherId = getTeacherId(context)
         val teacherName = getTeacherName(context)
         val updateTime = getLastUpdate(context)
@@ -252,8 +250,6 @@ object TeacherScheduleHelper {
                 teacherName = "Не настроен",
                 updateTime = updateTime,
                 activeDayOfWeek = targetDay,
-                dayStatusText = "Нажмите сюда для выбора фамилии",
-                statusColor = 0xFF63B3ED.toInt(),
                 dayTabs = buildDayTabsForDate(targetCal),
                 rows = emptyList()
             )
@@ -263,8 +259,6 @@ object TeacherScheduleHelper {
             teacherName = teacherName,
             updateTime = updateTime,
             activeDayOfWeek = targetDay,
-            dayStatusText = "Нет данных — нажмите ↻",
-            statusColor = 0xFFFC8181.toInt(),
             dayTabs = buildDayTabsForDate(targetCal),
             rows = emptyList()
         )
@@ -297,8 +291,6 @@ object TeacherScheduleHelper {
                 teacherName = teacherName,
                 updateTime = updateTime,
                 activeDayOfWeek = targetDay,
-                dayStatusText = "Ошибка: ${e.message}",
-                statusColor = 0xFFFC8181.toInt(),
                 dayTabs = buildDayTabsForDate(targetCal),
                 rows = emptyList()
             )
@@ -308,6 +300,7 @@ object TeacherScheduleHelper {
         memoryCacheState = resultState
         return resultState
     }
+
 
     private fun parseTeacherLessonsForDate(
         root: JSONObject,
@@ -481,16 +474,11 @@ object TeacherScheduleHelper {
         nowCal: Calendar,
         targetCal: Calendar
     ): WidgetState {
-        val dateStr = SimpleDateFormat("d MMM", Locale("ru")).format(targetCal.time)
-        val dayPrefix = if (isToday) "Сегодня ($dateStr)" else dateStr
-
         if (lessons.isEmpty()) {
             return WidgetState(
                 teacherName = teacherName,
                 updateTime = updateTime,
                 activeDayOfWeek = targetDay,
-                dayStatusText = "$dayPrefix • Нет уроков",
-                statusColor = 0xFF68D391.toInt(),
                 dayTabs = buildDayTabsForDate(targetCal),
                 rows = listOf(
                     LessonRowUi(
@@ -502,7 +490,6 @@ object TeacherScheduleHelper {
                         room = "отдых",
                         breakAfterText = null,
                         isCurrent = false,
-                        isPast = false,
                         isAlert = false,
                         isWindow = true
                     )
@@ -512,17 +499,6 @@ object TeacherScheduleHelper {
 
         val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
         val activeIdx = if (isToday) lessons.indexOfFirst { nowMin < it.endMin } else -1
-
-        val statusText = when {
-            !isToday -> "$dayPrefix • Всего уроков: ${lessons.count { !it.isWindow && !it.isCancelled }}"
-            activeIdx == -1 -> "$dayPrefix • Уроки на сегодня закончились"
-            nowMin >= lessons[activeIdx].startMin -> "$dayPrefix • Идёт ${lessons[activeIdx].num} урок (до ${lessons[activeIdx].timeStr.substringAfter("–")})"
-            else -> {
-                val diff = lessons[activeIdx].startMin - nowMin
-                if (diff <= 60) "$dayPrefix • Следующий через $diff мин"
-                else "$dayPrefix • Начало в ${lessons[activeIdx].timeStr.substringBefore("–")}"
-            }
-        }
 
         val rows = lessons.mapIndexed { idx, l ->
             val startT = l.timeStr.substringBefore("–")
@@ -535,7 +511,6 @@ object TeacherScheduleHelper {
             }
             val subjText = if (l.isWindow) "Свободный урок" else l.subject
             val isCurrent = isToday && (idx == activeIdx)
-            val isPast = isToday && (activeIdx == -1 || idx < activeIdx)
 
             val breakText = if (idx < lessons.size - 1) {
                 val nextLesson = lessons[idx + 1]
@@ -554,7 +529,6 @@ object TeacherScheduleHelper {
                 room = if (l.isWindow) "—" else l.room,
                 breakAfterText = breakText,
                 isCurrent = isCurrent,
-                isPast = isPast,
                 isAlert = l.isExchange || l.isCancelled,
                 isWindow = l.isWindow
             )
@@ -564,10 +538,9 @@ object TeacherScheduleHelper {
             teacherName = teacherName,
             updateTime = updateTime,
             activeDayOfWeek = targetDay,
-            dayStatusText = statusText,
-            statusColor = if (isToday && activeIdx != -1) 0xFF68D391.toInt() else 0xFF63B3ED.toInt(),
             dayTabs = buildDayTabsForDate(targetCal),
             rows = rows
         )
     }
 }
+
