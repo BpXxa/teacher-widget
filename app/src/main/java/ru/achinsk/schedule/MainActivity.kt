@@ -10,8 +10,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.*
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+
 
 class MainActivity : Activity() {
 
