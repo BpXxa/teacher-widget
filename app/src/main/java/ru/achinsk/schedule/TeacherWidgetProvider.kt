@@ -46,6 +46,15 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.tv_update_time, if (isLight) 0xFF4A5568.toInt() else 0xFFA0AEC0.toInt())
             views.setTextColor(R.id.btn_refresh, if (isLight) 0xFF2563EB.toInt() else 0xFF68D391.toInt())
 
+            val calendarIntent = Intent(context, DatePickerActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val calendarPending = PendingIntent.getActivity(
+                context, 2, calendarIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.btn_calendar, calendarPending)
+
             val dayBtnIds = listOf(
                 R.id.btn_day_1, R.id.btn_day_2, R.id.btn_day_3,
                 R.id.btn_day_4, R.id.btn_day_5, R.id.btn_day_6
@@ -78,7 +87,6 @@ class TeacherWidgetProvider : AppWidgetProvider() {
                 views.setOnClickPendingIntent(btnId, dayPending)
             }
 
-            // Привязываем прокручиваемый список уроков и уведомляем его об обновлении данных
             val serviceIntent = Intent(context, TeacherWidgetService::class.java).apply {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
                 data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
@@ -86,14 +94,12 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             views.setRemoteAdapter(R.id.lv_lessons, serviceIntent)
             manager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.lv_lessons)
 
-            // Автопрокрутка к текущему уроку (с отступом в 1 строку вверх для удобства)
             val currentIdx = state.rows.indexOfFirst { it.isCurrent }
             if (currentIdx > 0) {
                 views.setScrollPosition(R.id.lv_lessons, (currentIdx - 1).coerceAtLeast(0))
             } else {
                 views.setScrollPosition(R.id.lv_lessons, 0)
             }
-
 
             val refreshIntent = Intent(context, TeacherWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH
