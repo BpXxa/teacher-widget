@@ -48,23 +48,66 @@ object TeacherScheduleHelper {
 
     private const val PREFS_NAME = "teacher_widget_prefs"
 
+    @Volatile
+    private var memoryCacheKey: String = ""
+    @Volatile
+    private var memoryCacheState: WidgetState? = null
+
+    fun invalidateMemoryCache() {
+        memoryCacheKey = ""
+        memoryCacheState = null
+    }
+
     fun saveSettings(context: Context, schoolUrl: String, teacherId: String, teacherName: String) {
+        invalidateMemoryCache()
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString("school_url", schoolUrl)
             .putString("teacher_id", teacherId)
             .putString("teacher_name", teacherName)
             .apply()
     }
-
     fun setSelectedDay(context: Context, dayOfWeek: Int) {
+        invalidateMemoryCache()
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putInt("selected_day", dayOfWeek)
+            .putLong("selected_date_millis", 0L)
             .apply()
     }
 
     fun getSelectedDay(context: Context): Int =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt("selected_day", 0)
+
+    fun setSelectedDate(context: Context, timeInMillis: Long) {
+        invalidateMemoryCache()
+        val cal = Calendar.getInstance().apply { this.timeInMillis = timeInMillis }
+        val dow = cal.get(Calendar.DAY_OF_WEEK).let { if (it == Calendar.SUNDAY) 1 else it - 1 }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putLong("selected_date_millis", timeInMillis)
+            .putInt("selected_day", dow)
+            .apply()
+    }
+
+    fun getSelectedDateMillis(context: Context): Long =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getLong("selected_date_millis", 0L)
+
+    fun getTargetCalendar(context: Context): Calendar {
+        val savedMillis = getSelectedDateMillis(context)
+        if (savedMillis > 0L) {
+            return Calendar.getInstance().apply { timeInMillis = savedMillis }
+        }
+        val nowCal = Calendar.getInstance()
+        val todayDow = nowCal.get(Calendar.DAY_OF_WEEK).let { if (it == Calendar.SUNDAY) 7 else it - 1 }
+        val savedDay = getSelectedDay(context)
+        val targetDay = if (savedDay in 1..6) savedDay else (if (todayDow in 1..6) todayDow else 1)
+
+        return (nowCal.clone() as Calendar).apply {
+            val currentMonOffset = if (todayDow == 7) 1 else (1 - todayDow)
+            add(Calendar.DAY_OF_YEAR, currentMonOffset + (targetDay - 1))
+        }
+    }
+
     fun setLightTheme(context: Context, isLight: Boolean) {
+        invalidateMemoryCache()
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putBoolean("is_light_theme", isLight)
             .apply()
@@ -115,6 +158,7 @@ object TeacherScheduleHelper {
             if (startIdx != -1 && endIdx > startIdx) {
                 val cleanJson = text.substring(startIdx, endIdx + 1)
                 val nowTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Calendar.getInstance().time)
+                invalidateMemoryCache()
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
                     .putString("cached_json", cleanJson)
                     .putString("last_update", nowTime)
@@ -151,6 +195,7 @@ object TeacherScheduleHelper {
         }
         return ""
     }
+
     private fun getCachedJson(context: Context): String? =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("cached_json", null)
 
@@ -163,14 +208,18 @@ object TeacherScheduleHelper {
         val updateTime = getLastUpdate(context)
 
         val nowCal = Calendar.getInstance()
-        val todayDow = nowCal.get(Calendar.DAY_OF_WEEK).let { if (it == Calendar.SUNDAY) 7 else it - 1 }
+        val nowMinuteStamp = "${nowCal.get(Calendar.YEAR)}-${nowCal.get(Calendar.DAY_OF_YEAR)}-${nowCal.get(Calendar.HOUR_OF_DAY)}:${nowCal.get(Calendar.MINUTE)}"
         val savedDay = getSelectedDay(context)
-        var targetDay = if (savedDay in 1..6) savedDay else (if (todayDow in 1..6) todayDow else 1)
+        val savedMillis = getSelectedDateMillis(context)
+        val cacheKey = "$teacherId|$savedDay|$savedMillis|$updateTime|$nowMinuteStamp"
 
-        val targetCal = (nowCal.clone() as Calendar).apply {
-            val currentMonOffset = if (todayDow == 7) 1 else (1 - todayDow)
-            add(Calendar.DAY_OF_YEAR, currentMonOffset + (targetDay - 1))
+        memoryCacheState?.let { cached ->
+            if (memoryCacheKey == cacheKey) return cached
         }
+
+        val todayDow = nowCal.get(Calendar.DAY_OF_WEEK).let { if (it == Calendar.SUNDAY) 7 else it - 1 }
+        val targetCal = getTargetCalendar(context)
+        var targetDay = targetCal.get(Calendar.DAY_OF_WEEK).let { if (it == Calendar.SUNDAY) 1 else it - 1 }
 
         if (teacherId.isBlank()) {
             return WidgetState(
@@ -192,11 +241,11 @@ object TeacherScheduleHelper {
             rows = emptyList()
         )
 
-        return try {
+        val resultState = try {
             val root = JSONObject(jsonStr)
             var lessons = parseTeacherLessonsForDate(root, teacherId, targetCal, targetDay)
 
-            if (savedDay == 0 && targetDay == todayDow && lessons.isNotEmpty()) {
+            if (savedDay == 0 && savedMillis == 0L && targetDay == todayDow && lessons.isNotEmpty()) {
                 val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
                 val lastLessonEnd = lessons.maxOf { it.endMin }
                 if (nowMin >= lastLessonEnd + 60) {
@@ -225,6 +274,10 @@ object TeacherScheduleHelper {
                 rows = emptyList()
             )
         }
+
+        memoryCacheKey = cacheKey
+        memoryCacheState = resultState
+        return resultState
     }
 
     private fun parseTeacherLessonsForDate(
@@ -324,7 +377,6 @@ object TeacherScheduleHelper {
                 }
             }
         }
-
         val sorted = foundLessons.sortedBy { it.num }
         if (sorted.isEmpty()) return emptyList()
 
@@ -353,6 +405,7 @@ object TeacherScheduleHelper {
         }
         return withWindows
     }
+
     private fun parseLessonTime(timesObj: JSONObject, lessonNum: Int): Triple<String, Int, Int> {
         val key = lessonNum.toString()
         val arr = timesObj.optJSONArray(key)
