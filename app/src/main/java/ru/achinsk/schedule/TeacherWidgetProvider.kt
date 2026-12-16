@@ -86,6 +86,15 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             views.setRemoteAdapter(R.id.lv_lessons, serviceIntent)
             manager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.lv_lessons)
 
+            // Автопрокрутка к текущему уроку (с отступом в 1 строку вверх для удобства)
+            val currentIdx = state.rows.indexOfFirst { it.isCurrent }
+            if (currentIdx > 0) {
+                views.setScrollPosition(R.id.lv_lessons, (currentIdx - 1).coerceAtLeast(0))
+            } else {
+                views.setScrollPosition(R.id.lv_lessons, 0)
+            }
+
+
             val refreshIntent = Intent(context, TeacherWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH
             }
