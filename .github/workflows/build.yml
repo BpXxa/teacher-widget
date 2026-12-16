@@ -11,10 +11,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v3
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.4
-      - run: gradle assembleDebug
+          cache-read-only: false
+      - run: gradle assembleDebug --build-cache --parallel
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug
