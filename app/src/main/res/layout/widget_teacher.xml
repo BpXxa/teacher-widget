@@ -7,7 +7,7 @@
     android:orientation="vertical"
     android:padding="12dp">
 
-    <!-- Строка 1 шапки: Фамилия + Время + Обновить -->
+    <!-- Строка 1 шапки: Фамилия + Календарь + Время + Обновить -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -26,6 +26,15 @@
             android:textColor="#FFFFFF"
             android:textSize="16sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btn_calendar"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_marginEnd="4dp"
+            android:gravity="center"
+            android:text="📅"
+            android:textSize="15sp" />
 
         <TextView
             android:id="@+id/tv_update_time"
@@ -63,7 +72,7 @@
         <TextView android:id="@+id/btn_day_6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="Сб" android:textColor="#CBD5E0" android:textSize="14sp" android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Прокручиваемый список уроков с видимым ползунком и затуханием краев -->
+    <!-- Прокручиваемый список уроков -->
     <ListView
         android:id="@+id/lv_lessons"
         android:layout_width="match_parent"
