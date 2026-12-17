@@ -91,6 +91,7 @@ class TeacherWidgetProvider : AppWidgetProvider() {
                     }
                     views.setTextViewText(btnId, span)
                 }
+
                 views.setInt(
                     btnId,
                     "setBackgroundResource",
@@ -105,6 +106,7 @@ class TeacherWidgetProvider : AppWidgetProvider() {
 
                 val dayIntent = Intent(context, TeacherWidgetProvider::class.java).apply {
                     action = ACTION_SELECT_DATE
+                    setPackage(context.packageName)
                     putExtra(EXTRA_DATE_MILLIS, tab?.dateMillis ?: 0L)
                 }
                 val dayPending = PendingIntent.getBroadcast(
@@ -119,17 +121,10 @@ class TeacherWidgetProvider : AppWidgetProvider() {
                 data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
             }
             views.setRemoteAdapter(R.id.lv_lessons, serviceIntent)
-            manager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.lv_lessons)
-
-            val currentIdx = state.rows.indexOfFirst { it.isCurrent }
-            if (currentIdx > 0) {
-                views.setScrollPosition(R.id.lv_lessons, (currentIdx - 1).coerceAtLeast(0))
-            } else {
-                views.setScrollPosition(R.id.lv_lessons, 0)
-            }
 
             val refreshIntent = Intent(context, TeacherWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH
+                setPackage(context.packageName)
             }
             val refreshPending = PendingIntent.getBroadcast(
                 context, 0, refreshIntent,
@@ -144,7 +139,20 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.tv_teacher_name, openAppPending)
 
+            // 1. Сначала обновляем макет и запускаем перезагрузку списка
             manager.updateAppWidget(appWidgetId, views)
+            manager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.lv_lessons)
+
+            // 2. Даём ListView 350 мс на заполнение элементов, затем прокручиваем к активному уроку
+            val currentIdx = state.rows.indexOfFirst { it.isCurrent }
+            val targetPos = if (currentIdx > 0) (currentIdx - 1).coerceAtLeast(0) else 0
+            try {
+                Thread.sleep(350)
+                val scrollViews = RemoteViews(context.packageName, R.layout.widget_teacher)
+                scrollViews.setScrollPosition(R.id.lv_lessons, targetPos)
+                manager.partiallyUpdateAppWidget(appWidgetId, scrollViews)
+            } catch (_: InterruptedException) {
+            }
         }
     }
 
@@ -158,7 +166,6 @@ class TeacherWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             ACTION_REFRESH -> {
                 val pendingResult = goAsync()
-                // Мгновенно показываем индикатор загрузки на всех виджетах
                 val manager = AppWidgetManager.getInstance(context)
                 val ids = manager.getAppWidgetIds(ComponentName(context, TeacherWidgetProvider::class.java))
                 for (id in ids) {
@@ -180,3 +187,4 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             }
         }
     }
+}
