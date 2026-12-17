@@ -40,6 +40,7 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="ru.achinsk.schedule.ACTION_REFRESH_WIDGET" />
+                <action android:name="ru.achinsk.schedule.ACTION_SELECT_DATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
