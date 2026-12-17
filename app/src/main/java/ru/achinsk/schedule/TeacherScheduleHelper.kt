@@ -320,7 +320,8 @@ object TeacherScheduleHelper {
         val scheduleObj = root.optJSONObject("CLASS_SCHEDULE") ?: JSONObject()
         val exchangeObj = root.optJSONObject("CLASS_EXCHANGE") ?: JSONObject()
 
-        var periodId = periodsObj.keys().asSequence().firstOrNull() ?: ""
+        // 1. Собираем ВСЕ активные периоды на выбранную дату
+        val validPeriodIds = mutableListOf<String>()
         val pKeys = periodsObj.keys()
         while (pKeys.hasNext()) {
             val k = pKeys.next()
@@ -328,78 +329,89 @@ object TeacherScheduleHelper {
             val b = p.optString("b", p.optString("begin", ""))
             val e = p.optString("e", p.optString("end", ""))
             if (b.isNotEmpty() && e.isNotEmpty() && dateIso >= b && dateIso <= e) {
-                periodId = k
-                break
+                validPeriodIds.add(k)
             }
         }
+        if (validPeriodIds.isEmpty()) {
+            periodsObj.keys().asSequence().firstOrNull()?.let { validPeriodIds.add(it) }
+        }
 
-        val periodSchedule = scheduleObj.optJSONObject(periodId) ?: JSONObject()
         val foundLessons = mutableListOf<TeacherLesson>()
 
-        val classKeys = classesObj.keys()
-        while (classKeys.hasNext()) {
-            val classId = classKeys.next()
-            val className = classesObj.optString(classId, classId)
-            val classSched = periodSchedule.optJSONObject(classId) ?: JSONObject()
-            val classExch = exchangeObj.optJSONObject(classId)
-            val dayExch = classExch?.optJSONObject(dateIso) ?: classExch?.optJSONObject(dateDot)
+        // 2. Проходим по всем подходящим периодам
+        for (periodId in validPeriodIds) {
+            val periodSchedule = scheduleObj.optJSONObject(periodId) ?: continue
 
-            for (lessonNum in 1..25) {
-                val dayKey = (nikaDay * 100 + lessonNum).toString()
-                val baseEntry = classSched.optJSONObject(dayKey)
-                val exchRaw = dayExch?.opt(lessonNum.toString())
+            val classKeys = classesObj.keys()
+            while (classKeys.hasNext()) {
+                val classId = classKeys.next()
+                val className = classesObj.optString(classId, classId)
+                val classSched = periodSchedule.optJSONObject(classId) ?: JSONObject()
+                val classExch = exchangeObj.optJSONObject(classId)
+                val dayExch = classExch?.optJSONObject(dateIso) ?: classExch?.optJSONObject(dateDot)
 
-                var isCancelled = false
-                var isExchange = false
-                var activeEntry: JSONObject? = baseEntry
+                for (lessonNum in 1..25) {
+                    val dayKey = (nikaDay * 100 + lessonNum).toString()
+                    val baseEntry = classSched.optJSONObject(dayKey)
+                    val exchRaw = dayExch?.opt(lessonNum.toString())
 
-                if (exchRaw != null) {
-                    isExchange = true
-                    if (exchRaw is String && exchRaw == "F") {
-                        isCancelled = true
-                    } else if (exchRaw is JSONObject) {
-                        activeEntry = exchRaw
+                    var isCancelled = false
+                    var isExchange = false
+                    var activeEntry: JSONObject? = baseEntry
+
+                    if (exchRaw != null) {
+                        isExchange = true
+                        if (exchRaw is String && exchRaw == "F") {
+                            isCancelled = true
+                        } else if (exchRaw is JSONObject) {
+                            activeEntry = exchRaw
+                        }
                     }
-                }
 
-                if (activeEntry == null) continue
+                    if (activeEntry == null) continue
 
-                val tArr = activeEntry.optJSONArray("t") ?: continue
-                val sArr = activeEntry.optJSONArray("s")
-                val rArr = activeEntry.optJSONArray("r")
-                val gArr = activeEntry.optJSONArray("g")
+                    val tArr = activeEntry.optJSONArray("t") ?: continue
+                    val sArr = activeEntry.optJSONArray("s")
+                    val rArr = activeEntry.optJSONArray("r")
+                    val gArr = activeEntry.optJSONArray("g")
 
-                for (i in 0 until tArr.length()) {
-                    if (tArr.optString(i) == teacherId) {
-                        val subjId = sArr?.optString(i) ?: ""
-                        val roomId = rArr?.optString(i) ?: ""
-                        val grpId = gArr?.optString(i) ?: ""
+                    for (i in 0 until tArr.length()) {
+                        if (tArr.optString(i) == teacherId) {
+                            val subjId = sArr?.optString(i) ?: ""
+                            val roomId = rArr?.optString(i) ?: ""
+                            val grpId = gArr?.optString(i) ?: ""
 
-                        val subjName = subjectsObj.optString(subjId, subjId)
-                        val roomName = roomsObj.optString(roomId, roomId)
-                        val grpName = if (grpId.isNotEmpty()) groupsObj.optString(grpId, "") else ""
+                            val subjName = subjectsObj.optString(subjId, subjId)
+                            val roomName = roomsObj.optString(roomId, roomId)
+                            val grpName = if (grpId.isNotEmpty()) groupsObj.optString(grpId, "") else ""
 
-                        val fullClass = if (grpName.isNotEmpty()) "$className ($grpName)" else className
-                        val (timeStr, startMin, endMin) = parseLessonTime(timesObj, lessonNum)
+                            val fullClass = if (grpName.isNotEmpty()) "$className ($grpName)" else className
+                            val (timeStr, startMin, endMin) = parseLessonTime(timesObj, lessonNum)
 
-                        foundLessons.add(
-                            TeacherLesson(
-                                num = lessonNum,
-                                timeStr = timeStr,
-                                startMin = startMin,
-                                endMin = endMin,
-                                className = fullClass,
-                                subject = subjName,
-                                room = roomName.ifEmpty { "—" },
-                                isExchange = isExchange,
-                                isCancelled = isCancelled
+                            foundLessons.add(
+                                TeacherLesson(
+                                    num = lessonNum,
+                                    timeStr = timeStr,
+                                    startMin = startMin,
+                                    endMin = endMin,
+                                    className = fullClass,
+                                    subject = subjName,
+                                    room = roomName.ifEmpty { "—" },
+                                    isExchange = isExchange,
+                                    isCancelled = isCancelled
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
         }
-        val sorted = foundLessons.sortedBy { it.num }
+
+        // 3. Убираем возможные дубли и сортируем по номеру урока
+        val sorted = foundLessons
+            .distinctBy { "${it.num}_${it.className}_${it.subject}_${it.isExchange}" }
+            .sortedBy { it.num }
+
         if (sorted.isEmpty()) return emptyList()
 
         val withWindows = mutableListOf<TeacherLesson>()
