@@ -3,6 +3,7 @@ package ru.achinsk.schedule
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -19,15 +20,23 @@ class TeacherWidgetProvider : AppWidgetProvider() {
         const val ACTION_SELECT_DATE = "ru.achinsk.schedule.ACTION_SELECT_DATE"
         const val EXTRA_DATE_MILLIS = "extra_date_millis"
 
-        fun updateAllWidgets(context: Context, fetchFromNetwork: Boolean = false) {
+        fun updateAllWidgets(
+            context: Context,
+            fetchFromNetwork: Boolean = false,
+            pendingResult: BroadcastReceiver.PendingResult? = null
+        ) {
             Thread {
-                if (fetchFromNetwork) {
-                    TeacherScheduleHelper.fetchAndCacheJson(context)
-                }
-                val manager = AppWidgetManager.getInstance(context)
-                val ids = manager.getAppWidgetIds(ComponentName(context, TeacherWidgetProvider::class.java))
-                for (id in ids) {
-                    updateSingleWidget(context, manager, id)
+                try {
+                    if (fetchFromNetwork) {
+                        TeacherScheduleHelper.fetchAndCacheJson(context)
+                    }
+                    val manager = AppWidgetManager.getInstance(context)
+                    val ids = manager.getAppWidgetIds(ComponentName(context, TeacherWidgetProvider::class.java))
+                    for (id in ids) {
+                        updateSingleWidget(context, manager, id)
+                    }
+                } finally {
+                    pendingResult?.finish()
                 }
             }.start()
         }
@@ -82,7 +91,6 @@ class TeacherWidgetProvider : AppWidgetProvider() {
                     }
                     views.setTextViewText(btnId, span)
                 }
-
                 views.setInt(
                     btnId,
                     "setBackgroundResource",
@@ -139,23 +147,26 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             manager.updateAppWidget(appWidgetId, views)
         }
     }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        TeacherScheduleHelper.setSelectedDay(context, 0)
-        updateAllWidgets(context, fetchFromNetwork = true)
+        val pendingResult = goAsync()
+        updateAllWidgets(context, fetchFromNetwork = true, pendingResult = pendingResult)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
             ACTION_REFRESH -> {
+                val pendingResult = goAsync()
                 TeacherScheduleHelper.setSelectedDay(context, 0)
-                updateAllWidgets(context, fetchFromNetwork = true)
+                updateAllWidgets(context, fetchFromNetwork = true, pendingResult = pendingResult)
             }
             ACTION_SELECT_DATE -> {
                 val millis = intent.getLongExtra(EXTRA_DATE_MILLIS, 0L)
                 if (millis > 0L) {
+                    val pendingResult = goAsync()
                     TeacherScheduleHelper.setSelectedDate(context, millis)
-                    updateAllWidgets(context, fetchFromNetwork = false)
+                    updateAllWidgets(context, fetchFromNetwork = false, pendingResult = pendingResult)
                 }
             }
         }
