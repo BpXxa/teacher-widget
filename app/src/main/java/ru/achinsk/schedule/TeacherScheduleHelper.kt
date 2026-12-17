@@ -166,7 +166,7 @@ object TeacherScheduleHelper {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("teacher_name", "Учитель") ?: "Учитель"
 
     fun getSchoolUrl(context: Context): String {
-        val defaultUrl = "http://nikasoft.ru"
+        val defaultUrl = "http://raspisanie.nikasoft.ru/95807346.html"
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString("school_url", defaultUrl)
             ?.ifBlank { defaultUrl }
