@@ -58,9 +58,20 @@ object TeacherScheduleHelper {
     @Volatile
     private var memoryCacheState: WidgetState? = null
 
+    @Volatile
+    private var parsedJsonStamp: String = ""
+    @Volatile
+    private var parsedJsonRoot: JSONObject? = null
+
     fun invalidateMemoryCache() {
         memoryCacheKey = ""
         memoryCacheState = null
+    }
+
+    private fun invalidateJsonCache() {
+        parsedJsonStamp = ""
+        parsedJsonRoot = null
+        invalidateMemoryCache()
     }
 
     fun saveSettings(context: Context, schoolUrl: String, teacherId: String, teacherName: String) {
@@ -82,13 +93,15 @@ object TeacherScheduleHelper {
 
     fun getSelectedDay(context: Context): Int =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt("selected_day", 0)
-
     fun setSelectedDate(context: Context, timeInMillis: Long) {
         invalidateMemoryCache()
         val cal = Calendar.getInstance().apply { this.timeInMillis = timeInMillis }
-        val dow = cal.get(Calendar.DAY_OF_WEEK).let { if (it == Calendar.SUNDAY) 1 else it - 1 }
+        if (cal.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY) {
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        val dow = cal.get(Calendar.DAY_OF_WEEK) - 1
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putLong("selected_date_millis", timeInMillis)
+            .putLong("selected_date_millis", cal.timeInMillis)
             .putInt("selected_day", dow)
             .apply()
     }
@@ -99,7 +112,12 @@ object TeacherScheduleHelper {
     fun getTargetCalendar(context: Context): Calendar {
         val savedMillis = getSelectedDateMillis(context)
         if (savedMillis > 0L) {
-            return Calendar.getInstance().apply { timeInMillis = savedMillis }
+            return Calendar.getInstance().apply {
+                timeInMillis = savedMillis
+                if (get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+            }
         }
         val nowCal = Calendar.getInstance()
         val todayDow = nowCal.get(Calendar.DAY_OF_WEEK).let { if (it == Calendar.SUNDAY) 7 else it - 1 }
@@ -130,6 +148,7 @@ object TeacherScheduleHelper {
             )
         }
     }
+
     fun setLightTheme(context: Context, isLight: Boolean) {
         invalidateMemoryCache()
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
@@ -147,7 +166,7 @@ object TeacherScheduleHelper {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("teacher_name", "Учитель") ?: "Учитель"
 
     fun getSchoolUrl(context: Context): String {
-        val defaultUrl = "http://" + "raspisanie." + "nikasoft.ru/" + "95807346.html"
+        val defaultUrl = "http://nikasoft.ru"
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString("school_url", defaultUrl)
             ?.ifBlank { defaultUrl }
@@ -156,14 +175,17 @@ object TeacherScheduleHelper {
 
     fun fetchAndCacheJson(context: Context): String? {
         val urlStr = getSchoolUrl(context)
-        val baseHost = "http://" + "raspisanie." + "nikasoft.ru"
+        val baseHost = "http://nikasoft.ru"
 
         return try {
             var targetUrl = urlStr
             var text = downloadText(targetUrl)
 
             if (targetUrl.endsWith(".html", ignoreCase = true) || text.trimStart().startsWith("<")) {
-                val regex = Regex("""src=["']([^"']*nika_data[^"']*\.js[^"']*|[^"']*\d{6,}[^"']*\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
+                val regex = Regex(
+                    """src=["']([^"']*nika_data[^"']*\.js[^"']*|[^"']*\d{6,}[^"']*\.js[^"']*)["']""",
+                    RegexOption.IGNORE_CASE
+                )
                 val match = regex.find(text)
                 if (match != null) {
                     val src = match.groupValues[1]
@@ -176,13 +198,12 @@ object TeacherScheduleHelper {
                     text = downloadText(targetUrl)
                 }
             }
-
             val startIdx = text.indexOf('{')
             val endIdx = text.lastIndexOf('}')
             if (startIdx != -1 && endIdx > startIdx) {
                 val cleanJson = text.substring(startIdx, endIdx + 1)
                 val nowTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Calendar.getInstance().time)
-                invalidateMemoryCache()
+                invalidateJsonCache()
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
                     .putString("cached_json", cleanJson)
                     .putString("last_update", nowTime)
@@ -200,28 +221,45 @@ object TeacherScheduleHelper {
         var currentUrl = initialUrl
         var redirects = 0
         while (redirects < 5) {
-            val conn = URL(currentUrl).openConnection() as HttpURLConnection
-            conn.instanceFollowRedirects = true
-            conn.connectTimeout = 10000
-            conn.readTimeout = 10000
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0")
-            val code = conn.responseCode
-            if (code in 300..399) {
-                val loc = conn.getHeaderField("Location") ?: break
-                currentUrl = if (loc.startsWith("http")) loc else URL(URL(currentUrl), loc).toString()
-                conn.disconnect()
-                redirects++
-                continue
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 10000
+                readTimeout = 10000
+                setRequestProperty("User-Agent", "Mozilla/5.0")
             }
-            val res = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            conn.disconnect()
-            return res
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location") ?: break
+                    currentUrl = if (loc.startsWith("http")) loc else URL(URL(currentUrl), loc).toString()
+                    redirects++
+                    continue
+                }
+                return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
         }
         return ""
     }
 
     private fun getCachedJson(context: Context): String? =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("cached_json", null)
+
+    private fun getOrParseRootJson(context: Context, stamp: String): JSONObject? {
+        parsedJsonRoot?.let { cached ->
+            if (parsedJsonStamp == stamp && stamp != "--:--") return cached
+        }
+        val jsonStr = getCachedJson(context) ?: return null
+        return try {
+            val obj = JSONObject(jsonStr)
+            parsedJsonStamp = stamp
+            parsedJsonRoot = obj
+            obj
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     private fun getLastUpdate(context: Context): String =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("last_update", "--:--") ?: "--:--"
@@ -255,7 +293,7 @@ object TeacherScheduleHelper {
             )
         }
 
-        val jsonStr = getCachedJson(context) ?: return WidgetState(
+        val root = getOrParseRootJson(context, updateTime) ?: return WidgetState(
             teacherName = teacherName,
             updateTime = updateTime,
             activeDayOfWeek = targetDay,
@@ -264,7 +302,6 @@ object TeacherScheduleHelper {
         )
 
         val resultState = try {
-            val root = JSONObject(jsonStr)
             var lessons = parseTeacherLessonsForDate(root, teacherId, targetCal, targetDay)
 
             if (savedDay == 0 && savedMillis == 0L && targetDay == todayDow && lessons.isNotEmpty()) {
@@ -301,7 +338,6 @@ object TeacherScheduleHelper {
         return resultState
     }
 
-
     private fun parseTeacherLessonsForDate(
         root: JSONObject,
         teacherId: String,
@@ -320,14 +356,13 @@ object TeacherScheduleHelper {
         val scheduleObj = root.optJSONObject("CLASS_SCHEDULE") ?: JSONObject()
         val exchangeObj = root.optJSONObject("CLASS_EXCHANGE") ?: JSONObject()
 
-        // 1. Собираем ВСЕ активные периоды на выбранную дату
         val validPeriodIds = mutableListOf<String>()
         val pKeys = periodsObj.keys()
         while (pKeys.hasNext()) {
             val k = pKeys.next()
             val p = periodsObj.optJSONObject(k) ?: continue
-            val b = p.optString("b", p.optString("begin", ""))
-            val e = p.optString("e", p.optString("end", ""))
+            val b = normalizeIsoDate(p.optString("b", p.optString("begin", "")))
+            val e = normalizeIsoDate(p.optString("e", p.optString("end", "")))
             if (b.isNotEmpty() && e.isNotEmpty() && dateIso >= b && dateIso <= e) {
                 validPeriodIds.add(k)
             }
@@ -338,7 +373,6 @@ object TeacherScheduleHelper {
 
         val foundLessons = mutableListOf<TeacherLesson>()
 
-        // 2. Проходим по всем подходящим периодам
         for (periodId in validPeriodIds) {
             val periodSchedule = scheduleObj.optJSONObject(periodId) ?: continue
 
@@ -349,7 +383,6 @@ object TeacherScheduleHelper {
                 val classSched = periodSchedule.optJSONObject(classId) ?: JSONObject()
                 val classExch = exchangeObj.optJSONObject(classId)
                 val dayExch = classExch?.optJSONObject(dateIso) ?: classExch?.optJSONObject(dateDot)
-
                 for (lessonNum in 1..25) {
                     val dayKey = (nikaDay * 100 + lessonNum).toString()
                     val baseEntry = classSched.optJSONObject(dayKey)
@@ -370,10 +403,10 @@ object TeacherScheduleHelper {
 
                     if (activeEntry == null) continue
 
-                    val tArr = activeEntry.optJSONArray("t") ?: continue
-                    val sArr = activeEntry.optJSONArray("s")
-                    val rArr = activeEntry.optJSONArray("r")
-                    val gArr = activeEntry.optJSONArray("g")
+                    val tArr = activeEntry.optJSONArray("t") ?: baseEntry?.optJSONArray("t") ?: continue
+                    val sArr = activeEntry.optJSONArray("s") ?: baseEntry?.optJSONArray("s")
+                    val rArr = activeEntry.optJSONArray("r") ?: baseEntry?.optJSONArray("r")
+                    val gArr = activeEntry.optJSONArray("g") ?: baseEntry?.optJSONArray("g")
 
                     for (i in 0 until tArr.length()) {
                         if (tArr.optString(i) == teacherId) {
@@ -407,7 +440,6 @@ object TeacherScheduleHelper {
             }
         }
 
-        // 3. Убираем возможные дубли и сортируем по номеру урока
         val sorted = foundLessons
             .distinctBy { "${it.num}_${it.className}_${it.subject}_${it.isExchange}" }
             .sortedBy { it.num }
@@ -438,6 +470,15 @@ object TeacherScheduleHelper {
             }
         }
         return withWindows
+    }
+
+    private fun normalizeIsoDate(raw: String): String {
+        val parts = raw.trim().split("-")
+        if (parts.size != 3) return raw.trim()
+        val y = parts[0].padStart(4, '0')
+        val m = parts[1].padStart(2, '0')
+        val d = parts[2].padStart(2, '0')
+        return "$y-$m-$d"
     }
 
     private fun parseLessonTime(timesObj: JSONObject, lessonNum: Int): Triple<String, Int, Int> {
@@ -555,4 +596,3 @@ object TeacherScheduleHelper {
         )
     }
 }
-
