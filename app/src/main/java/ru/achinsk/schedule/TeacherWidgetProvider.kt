@@ -158,6 +158,15 @@ class TeacherWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             ACTION_REFRESH -> {
                 val pendingResult = goAsync()
+                // Мгновенно показываем индикатор загрузки на всех виджетах
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(ComponentName(context, TeacherWidgetProvider::class.java))
+                for (id in ids) {
+                    val tempViews = RemoteViews(context.packageName, R.layout.widget_teacher)
+                    tempViews.setTextViewText(R.id.tv_update_time, "...")
+                    manager.partiallyUpdateAppWidget(id, tempViews)
+                }
+
                 TeacherScheduleHelper.setSelectedDay(context, 0)
                 updateAllWidgets(context, fetchFromNetwork = true, pendingResult = pendingResult)
             }
@@ -171,4 +180,3 @@ class TeacherWidgetProvider : AppWidgetProvider() {
             }
         }
     }
-}
