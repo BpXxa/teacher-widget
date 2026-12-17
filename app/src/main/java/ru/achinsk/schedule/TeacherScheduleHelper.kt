@@ -175,33 +175,53 @@ object TeacherScheduleHelper {
 
     fun fetchAndCacheJson(context: Context): String? {
         val urlStr = getSchoolUrl(context)
-        val baseHost = "http://nikasoft.ru"
+        val baseHost = "http://raspisanie.nikasoft.ru"
 
         return try {
             var targetUrl = urlStr
             var text = downloadText(targetUrl)
 
             if (targetUrl.endsWith(".html", ignoreCase = true) || text.trimStart().startsWith("<")) {
-                val regex = Regex(
-                    """src=["']([^"']*nika_data[^"']*\.js[^"']*|[^"']*\d{6,}[^"']*\.js[^"']*)["']""",
-                    RegexOption.IGNORE_CASE
-                )
-                val match = regex.find(text)
-                if (match != null) {
-                    val src = match.groupValues[1]
+                // Ищем все подключённые скрипты на странице, исключая метрику и аналитику
+                val scriptRegex = Regex("""<script[^>]+src=["']([^"']+\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
+                val candidates = scriptRegex.findAll(text)
+                    .map { it.groupValues[1] }
+                    .filterNot { it.contains("yandex", true) || it.contains("google", true) || it.contains("jquery", true) }
+                    .toList()
+
+                // Приоритет файлам со словами nika, data, rasp или цифрами
+                val bestSrc = candidates.firstOrNull {
+                    it.contains("nika", true) || it.contains("data", true) || Regex("""\d{5,}""").containsMatchIn(it)
+                } ?: candidates.firstOrNull()
+
+                if (bestSrc != null) {
                     targetUrl = when {
-                        src.startsWith("http") -> src
-                        src.startsWith("//") -> "https:$src"
-                        src.startsWith("/") -> "$baseHost$src"
-                        else -> targetUrl.substringBeforeLast('/') + "/" + src
+                        bestSrc.startsWith("http") -> bestSrc
+                        bestSrc.startsWith("//") -> "https:$bestSrc"
+                        bestSrc.startsWith("/") -> "$baseHost$bestSrc"
+                        else -> targetUrl.substringBeforeLast('/') + "/" + bestSrc
                     }
                     text = downloadText(targetUrl)
                 }
             }
-            val startIdx = text.indexOf('{')
+
+            // Ищем JSON, начиная с присваивания переменной (var NIKA = {...}) или с первой скобки
+            val assignIdx = text.indexOf('=')
+            val startIdx = if (assignIdx != -1 && assignIdx < 100) {
+                text.indexOf('{', assignIdx)
+            } else {
+                text.indexOf('{')
+            }
             val endIdx = text.lastIndexOf('}')
+
             if (startIdx != -1 && endIdx > startIdx) {
                 val cleanJson = text.substring(startIdx, endIdx + 1)
+                // Проверяем, что это реально файл расписания, а не HTML/скрипт метрики
+                val testObj = JSONObject(cleanJson)
+                if (!testObj.has("TEACHERS") && !testObj.has("CLASSES")) {
+                    return getCachedJson(context)
+                }
+
                 val nowTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Calendar.getInstance().time)
                 invalidateJsonCache()
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
@@ -216,6 +236,7 @@ object TeacherScheduleHelper {
             getCachedJson(context)
         }
     }
+
 
     private fun downloadText(initialUrl: String): String {
         var currentUrl = initialUrl
