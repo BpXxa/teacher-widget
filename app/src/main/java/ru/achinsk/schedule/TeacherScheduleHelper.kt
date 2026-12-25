@@ -575,6 +575,7 @@ object TeacherScheduleHelper {
             }
         }
         val grpStr = groupNames.joinToString(", ")
+            .replace("группа", "гр.", ignoreCase = true)
         return if (grpStr.isNotEmpty()) "$clsStr ($grpStr)" else clsStr
     }
 
@@ -739,17 +740,21 @@ object TeacherScheduleHelper {
 
         val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
         val activeIdx = if (isToday) lessons.indexOfFirst { nowMin < it.endMin } else -1
-
         val rows = lessons.mapIndexed { idx, l ->
             val startT = l.timeStr.substringBefore("–")
             val endT = l.timeStr.substringAfter("–")
-            val clsTitle = when {
-                l.isCancelled -> "${l.className} • ОТМЕНА"
-                l.isWindow -> "Окно"
-                l.isExchange -> "${l.className} • ЗАМЕНА"
-                else -> l.className
+            val clsTitle = if (l.isWindow) "Окно" else l.className
+            val subjText = when {
+                l.isWindow -> "Свободный урок"
+                l.isCancelled -> "ОТМЕНА • ${l.subject}"
+                l.isExchange -> "ЗАМЕНА • ${l.subject}"
+                else -> l.subject
             }
-            val subjText = if (l.isWindow) "Свободный урок" else l.subject
+            val roomText = when {
+                l.isWindow -> "—"
+                l.isCancelled -> "ОТМЕНА"
+                else -> l.room
+            }
             val isCurrent = isToday && (idx == activeIdx)
 
             val breakText = if (idx < lessons.size - 1) {
@@ -766,7 +771,7 @@ object TeacherScheduleHelper {
                 timeEnd = endT,
                 classTitle = clsTitle,
                 subject = subjText,
-                room = if (l.isWindow) "—" else l.room,
+                room = roomText,
                 breakAfterText = breakText,
                 isCurrent = isCurrent,
                 isAlert = l.isExchange || l.isCancelled,
