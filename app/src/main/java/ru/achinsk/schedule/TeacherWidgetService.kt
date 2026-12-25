@@ -2,9 +2,19 @@ package ru.achinsk.schedule
 
 import android.content.Context
 import android.content.Intent
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StrikethroughSpan
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
+
+private fun formatStrike(text: String, strike: Boolean): CharSequence {
+    if (!strike || text.isBlank()) return text
+    return SpannableString(text).apply {
+        setSpan(StrikethroughSpan(), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+}
 
 class TeacherWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
@@ -39,9 +49,9 @@ class TeacherRemoteViewsFactory(private val context: Context) : RemoteViewsServi
         views.setTextViewText(R.id.tv_num, row.num)
         views.setTextViewText(R.id.tv_time_start, row.timeStart)
         views.setTextViewText(R.id.tv_time_end, row.timeEnd)
-        views.setTextViewText(R.id.tv_cls, row.classTitle)
-        views.setTextViewText(R.id.tv_subj, row.subject)
-        views.setTextViewText(R.id.tv_room, row.room)
+        views.setTextViewText(R.id.tv_cls, formatStrike(row.classTitle, row.isCancelled))
+        views.setTextViewText(R.id.tv_subj, formatStrike(row.subject, row.isCancelled))
+        views.setTextViewText(R.id.tv_room, formatStrike(row.room, row.isCancelled))
 
         val rowBg = when {
             isLight && row.isCurrent -> R.drawable.bg_lesson_current_light
@@ -49,35 +59,46 @@ class TeacherRemoteViewsFactory(private val context: Context) : RemoteViewsServi
             else -> 0
         }
         views.setInt(R.id.row_container, "setBackgroundResource", rowBg)
+
         if (isLight) {
-            val numColor = if (row.isAlert) 0xFFD97706.toInt() else 0xFF2563EB.toInt()
+            val numColor = when {
+                row.isCancelled -> 0xFFDC2626.toInt() // Ярко-красный для отмены
+                row.isAlert -> 0xFFD97706.toInt()     // Янтарный для замены
+                else -> 0xFF2563EB.toInt()
+            }
             val clsColor = when {
+                row.isCancelled -> 0xFFDC2626.toInt()
                 row.isAlert -> 0xFFB45309.toInt()
                 row.isWindow -> 0xFF4A5568.toInt()
                 else -> 0xFF1A202C.toInt()
             }
+            val subjColor = if (row.isCancelled) 0xFFEF4444.toInt() else 0xFF4A5568.toInt()
+
             views.setTextColor(R.id.tv_num, numColor)
             views.setTextColor(R.id.tv_time_start, 0xFF2D3748.toInt())
             views.setTextColor(R.id.tv_time_end, 0xFF718096.toInt())
             views.setTextColor(R.id.tv_cls, clsColor)
-            views.setTextColor(R.id.tv_subj, 0xFF4A5568.toInt())
+            views.setTextColor(R.id.tv_subj, subjColor)
 
             views.setInt(R.id.tv_room, "setBackgroundResource", R.drawable.bg_room_badge_light)
-            views.setTextColor(R.id.tv_room, if (row.isAlert) 0xFFB45309.toInt() else 0xFF1E293B.toInt())
+            views.setTextColor(R.id.tv_room, clsColor)
         } else {
             val mainColor = when {
-                row.isAlert -> 0xFFFEB2B2.toInt()
+                row.isCancelled -> 0xFFF87171.toInt() // Насыщенный красный для тёмной темы
+                row.isAlert -> 0xFFFBBF24.toInt()     // Ярко-жёлтый/оранжевый для замены
                 row.isWindow -> 0xFFA0AEC0.toInt()
                 else -> 0xFFFFFFFF.toInt()
             }
+            val subjColor = if (row.isCancelled) 0xFFFCA5A5.toInt() else 0xFFCBD5E0.toInt()
+
             views.setTextColor(R.id.tv_num, mainColor)
             views.setTextColor(R.id.tv_time_start, 0xFFCBD5E0.toInt())
             views.setTextColor(R.id.tv_time_end, 0xFF8A94A6.toInt())
             views.setTextColor(R.id.tv_cls, mainColor)
-            views.setTextColor(R.id.tv_subj, 0xFFCBD5E0.toInt())
+            views.setTextColor(R.id.tv_subj, subjColor)
 
             views.setInt(R.id.tv_room, "setBackgroundResource", R.drawable.bg_widget_room_badge)
-            views.setTextColor(R.id.tv_room, 0xFFFFFFFF.toInt())
+            views.setTextColor(R.id.tv_room, mainColor)
         }
 
         views.setViewVisibility(R.id.tv_room, if (row.isWindow) View.INVISIBLE else View.VISIBLE)

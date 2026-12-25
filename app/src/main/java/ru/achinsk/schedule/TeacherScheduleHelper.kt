@@ -31,6 +31,7 @@ data class LessonRowUi(
     val breakAfterText: String?,
     val isCurrent: Boolean,
     val isAlert: Boolean,
+    val isCancelled: Boolean = false,
     val isWindow: Boolean = false
 )
 
@@ -167,7 +168,7 @@ object TeacherScheduleHelper {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("teacher_name", "Учитель") ?: "Учитель"
 
     fun getSchoolUrl(context: Context): String {
-        val defaultUrl = "https://nikasoft.ru"
+        val defaultUrl = "http://raspisanie.nikasoft.ru/95807346.html"
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString("school_url", defaultUrl)
             ?.ifBlank { defaultUrl }
@@ -506,7 +507,7 @@ object TeacherScheduleHelper {
     ): List<TeacherLesson> {
         val result = mutableListOf<TeacherLesson>()
         val (timeStr, startMin, endMin) = parseLessonTime(timesObj, lessonNum, nikaDay)
-        val baseSlots = extractSlots(baseEntry, null, teacherId, fallbackClassName, classesObj, subjectsObj, roomsObj, groupsObj)
+        val baseSlots = extractSlots(baseEntry, teacherId, fallbackClassName, classesObj, subjectsObj, roomsObj, groupsObj)
 
         if (exchRaw == null) {
             return baseSlots.map {
@@ -531,7 +532,7 @@ object TeacherScheduleHelper {
         }
 
         if (exchRaw is JSONObject) {
-            val exchSlots = extractSlots(exchRaw, baseEntry, teacherId, fallbackClassName, classesObj, subjectsObj, roomsObj, groupsObj)
+            val exchSlots = extractSlots(exchRaw, teacherId, fallbackClassName, classesObj, subjectsObj, roomsObj, groupsObj)
 
             for (bSlot in baseSlots) {
                 val stillPresent = exchSlots.any {
@@ -575,7 +576,6 @@ object TeacherScheduleHelper {
 
     private fun extractSlots(
         entry: JSONObject?,
-        fallbackEntry: JSONObject?,
         filterTeacherId: String?,
         fallbackClassName: String?,
         classesObj: JSONObject,
@@ -584,11 +584,11 @@ object TeacherScheduleHelper {
         groupsObj: JSONObject
     ): List<RawSlot> {
         if (entry == null) return emptyList()
-        val tArr = entry.optJSONArray("t") ?: fallbackEntry?.optJSONArray("t")
-        val cArr = entry.optJSONArray("c") ?: fallbackEntry?.optJSONArray("c")
-        val sArr = entry.optJSONArray("s") ?: fallbackEntry?.optJSONArray("s")
-        val rArr = entry.optJSONArray("r") ?: fallbackEntry?.optJSONArray("r")
-        val gArr = entry.optJSONArray("g") ?: fallbackEntry?.optJSONArray("g")
+        val tArr = entry.optJSONArray("t")
+        val cArr = entry.optJSONArray("c")
+        val sArr = entry.optJSONArray("s")
+        val rArr = entry.optJSONArray("r")
+        val gArr = entry.optJSONArray("g")
         val fArr = entry.optJSONArray("f")
 
         val count = listOfNotNull(tArr?.length(), cArr?.length(), sArr?.length()).maxOrNull() ?: 0
@@ -604,12 +604,13 @@ object TeacherScheduleHelper {
             val clsId = cArr?.optString(i, "") ?: ""
             val flagVal = fArr?.optString(i, "") ?: ""
 
-            val isCancelled = subjId.equals("F", true) || tId.equals("F", true) || flagVal.equals("F", true)
+            val isCancelled = subjId.equals("F", true) || subjId == "0" || subjId.isBlank() ||
+                    tId.equals("F", true) || flagVal.equals("F", true) || flagVal == "1"
 
             val clsName = if (clsId.isNotEmpty()) classesObj.optString(clsId, clsId) else (fallbackClassName ?: "")
             val grpName = if (grpId.isNotEmpty()) groupsObj.optString(grpId, "") else ""
             val fullClass = if (grpName.isNotEmpty()) "$clsName ($grpName)" else clsName
-            val subjName = if (isCancelled && subjId.equals("F", true)) "Урок отменён" else subjectsObj.optString(subjId, subjId)
+            val subjName = if (isCancelled) "Отменён" else subjectsObj.optString(subjId, subjId)
             val roomName = roomsObj.optString(roomId, roomId).ifEmpty { "—" }
 
             slots.add(RawSlot(fullClass, subjName, roomName, isCancelled))
@@ -704,6 +705,7 @@ object TeacherScheduleHelper {
                         breakAfterText = null,
                         isCurrent = false,
                         isAlert = false,
+                        isCancelled = false,
                         isWindow = true
                     )
                 )
@@ -743,6 +745,7 @@ object TeacherScheduleHelper {
                 breakAfterText = breakText,
                 isCurrent = isCurrent,
                 isAlert = l.isExchange || l.isCancelled,
+                isCancelled = l.isCancelled,
                 isWindow = l.isWindow
             )
         }
